@@ -549,8 +549,19 @@ async function uploadPhoto(blob,label){
 }
 async function photoUrl(id){
   if(S.photoCache[id]) return S.photoCache[id];
-  const b=await downloadBlob(id);
-  return S.photoCache[id]=URL.createObjectURL(b);
+  try{ const b=await downloadBlob(id); return S.photoCache[id]=URL.createObjectURL(b); }
+  catch(e){
+    if(e&&e.code==="auth") throw e;
+    /* 원본 받기가 막히면 Drive 미리보기 이미지로 한 번 더 시도 */
+    try{ const f=await api(`${DRV}/${encodeURIComponent(id)}?fields=thumbnailLink`); if(f&&f.thumbnailLink) return S.photoCache[id]=f.thumbnailLink.replace(/=s\d+$/,"=s1600"); }catch(e2){}
+    throw e;
+  }
+}
+function photoErr(e,id){
+  const box=document.createElement("span"); box.className="hint";
+  box.append("사진을 못 불러왔어요"+(e&&e.status?` (Drive ${e.status}${e.message?": "+e.message.slice(0,80):""})`:e&&e.code==="net"?" (인터넷 연결)":e&&e.code==="auth"?" (다시 로그인 필요)":"")+" · ");
+  const a=document.createElement("a"); a.href="https://drive.google.com/file/d/"+encodeURIComponent(id)+"/view"; a.target="_blank"; a.rel="noopener"; a.textContent="Drive에서 보기"; a.style.color="var(--accent)"; box.appendChild(a);
+  return box;
 }
 
 /* ---------- 입력 폼 ---------- */
@@ -715,7 +726,7 @@ function openDetail(id){
       const ph=document.createElement("div"); ph.className="photos";
       const lb=document.createElement("button"); lb.className="btn ghost small"; lb.type="button"; lb.textContent=`사진 ${v.photos.length}장 보기`;
       lb.onclick=async()=>{ lb.disabled=true; lb.textContent="불러오는 중…";
-        for(const f of v.photos){ try{ const im=document.createElement("img"); im.alt=p.name+" 사진"; im.src=await photoUrl(f.id); ph.appendChild(im); }catch(e){ const s=document.createElement("span"); s.className="hint"; s.textContent="사진을 못 불러왔어요"; ph.appendChild(s); } }
+        for(const f of v.photos){ try{ const im=document.createElement("img"); im.alt=p.name+" 사진"; im.src=await photoUrl(f.id); ph.appendChild(im); }catch(e){ ph.appendChild(photoErr(e,f.id)); } }
         lb.remove(); };
       d.appendChild(lb); d.appendChild(ph);
     }
@@ -811,7 +822,7 @@ function renderPhotos(){
 function setTile(id,url){ document.querySelectorAll(`.ptile[data-pid="${CSS.escape(id)}"]`).forEach(b=>{ const ph=b.querySelector(".ph"); if(ph) ph.remove(); if(!b.querySelector("img")){ const im=document.createElement("img"); im.alt=""; im.src=url; b.prepend(im);} }); }
 function queuePhoto(id){ if(!G.queue.includes(id)) G.queue.push(id); pump(); }
 function pump(){ while(G.running<3&&G.queue.length){ const id=G.queue.shift(); G.running++;
-  photoUrl(id).then(u=>setTile(id,u)).catch(()=>{ document.querySelectorAll(`.ptile[data-pid="${CSS.escape(id)}"] .ph`).forEach(e=>e.textContent="못 불러옴"); })
+  photoUrl(id).then(u=>setTile(id,u)).catch(err=>{ document.querySelectorAll(`.ptile[data-pid="${CSS.escape(id)}"] .ph`).forEach(e=>e.textContent="못 불러옴"+(err&&err.status?" ("+err.status+")":"")); })
     .finally(()=>{ G.running--; pump(); }); } }
 $("#photoMore").onclick=()=>{ G.shown+=12; renderPhotos(); };
 async function openLightbox(i){
@@ -820,7 +831,7 @@ async function openLightbox(i){
   const im=$("#lbImg"); im.alt=x.name+" 사진"; im.removeAttribute("src");
   $("#lbPrev").disabled=i<=0; $("#lbNext").disabled=i>=G.list.length-1;
   if(!d.open) d.showModal();
-  try{ const u=await photoUrl(x.id); if(G.idx===i) im.src=u; setTile(x.id,u); }catch(e){ $("#lbMeta").textContent+=" · 사진을 못 불러왔어요"; }
+  try{ const u=await photoUrl(x.id); if(G.idx===i) im.src=u; setTile(x.id,u); }catch(e){ $("#lbMeta").after(photoErr(e,x.id)); }
 }
 $("#lbPrev").onclick=()=>openLightbox(G.idx-1); $("#lbNext").onclick=()=>openLightbox(G.idx+1);
 $("#lbClose").onclick=()=>$("#lbDlg").close();
