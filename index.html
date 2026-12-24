@@ -1008,6 +1008,7 @@ async function mapInit(){
   MAP.map.addListener("zoom_changed",labelZoom); labelZoom();
   el.classList.add("hidden");
   refreshMarkers(); fitMine(); mapInfo();
+  showMe(true); /* 첫 화면은 내 위치 (위치 권한이 없으면 내 기록 전체 보기로 남음) */
 }
 async function mapClick(latLng){
   const lat=latLng.lat(), lng=latLng.lng();
@@ -1117,7 +1118,8 @@ function getPos(){
       {enableHighAccuracy:true,timeout:12000,maximumAge:60000});
   });
 }
-$("#mMe").onclick=async()=>{
+$("#mMe").onclick=()=>showMe(false);
+async function showMe(quiet){
   const b=$("#mMe"); b.disabled=true; b.textContent="위치 찾는 중…";
   try{
     if(!MAP.map) await mapInit();
@@ -1127,9 +1129,9 @@ $("#mMe").onclick=async()=>{
     MAP.me=new google.maps.marker.AdvancedMarkerElement({map:MAP.map,position:pos,content:dot,zIndex:1000});
     MAP.map.setCenter(pos); if(MAP.map.getZoom()<15) MAP.map.setZoom(15);
     MAP.sel=null; refreshMarkers(); mapInfo(null,"내 위치 주변",{lat:pos.lat,lng:pos.lng});
-  }catch(e){ mapInfo(e.message||"현재 위치를 못 찾았어요."); }
+  }catch(e){ if(!quiet) mapInfo(e.message||"현재 위치를 못 찾았어요."); }
   finally{ b.disabled=false; b.textContent="내 위치"; }
-};
+}
 $("#fHere").onclick=async()=>{
   const msg=$("#fGeoMsg"); msg.textContent="현재 위치 찾는 중…";
   try{
