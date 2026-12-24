@@ -770,6 +770,18 @@ function mapLinks(name,area,addr,lat,lng){
   if(addr) out.byAddr=[["네이버 지도","https://map.naver.com/p/search/"+aq],["카카오맵","https://map.kakao.com/?q="+aq],["구글 지도",g(addr)]];
   return out;
 }
+/* 길찾기: 목적지를 가게 좌표(없으면 주소·이름)로 넘겨 각 지도 앱의 길찾기 화면을 연다. 출발지는 각 앱이 현재 위치로 잡는다. */
+const isMobile=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent), isApple=/iPhone|iPad|iPod|Macintosh/i.test(navigator.userAgent);
+function routeLinks(p){
+  const name=(p.name||"").replace(/^예시\) /,"").trim(), has=p.lat!=null&&p.lng!=null, dest=has?`${p.lat},${p.lng}`:(p.addr||[p.area,name].filter(Boolean).join(" "));
+  if(!dest) return [];
+  const out=[];
+  if(has) out.push(["카카오맵",`https://map.kakao.com/link/to/${encodeURIComponent(name||"목적지")},${p.lat},${p.lng}`]);
+  if(has&&isMobile) out.push(["네이버 지도 앱",`nmap://route/public?dlat=${p.lat}&dlng=${p.lng}&dname=${encodeURIComponent(name||"목적지")}&appname=appleorchard78.github.io`]);
+  if(isApple) out.push(["애플 지도",`https://maps.apple.com/?daddr=${encodeURIComponent(dest)}${name&&has?"&q="+encodeURIComponent(name):""}`]);
+  out.push(["구글 지도",`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`]);
+  return out;
+}
 function linkRow(label,list){ if(!list) return ""; return `<div class="links"><span class="meta" style="align-self:center">${esc(label)}</span>${list.map(([t,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join("")}</div>`; }
 function openDetail(id){
   const p=places().find(x=>x.id===id); if(!p) return;
@@ -787,6 +799,7 @@ function openDetail(id){
     ${p.source?`<div><span class="lab">알게 된 경로</span> ${safeUrl(p.source)?`<a href="${esc(p.source)}" target="_blank" rel="noopener" style="color:var(--accent);word-break:break-all">${esc(p.source)}</a>`:esc(p.source)}</div>`:""}
     ${linkRow("가게 이름으로",L.byName)}
     ${linkRow("주소로",L.byAddr)}
+    ${linkRow("🧭 길찾기",routeLinks(p))}
     <div class="links">
       ${safeUrl(p.mapUrl)?`<a href="${esc(p.mapUrl)}" target="_blank" rel="noopener">저장한 링크</a>`:""}
     </div>
@@ -1043,6 +1056,7 @@ function mapInfo(msg,where,at){
       <div class="meta">${esc([p.area,p.addr].filter(Boolean).join(" · "))}</div><div class="actions" style="justify-content:flex-start"></div>`;
     const a=box.querySelector(".actions"), mk=(t,c,fn)=>{ const b=document.createElement("button"); b.type="button"; b.className="btn small "+c; b.textContent=t; b.onclick=fn; a.appendChild(b); };
     mk("자세히 보기","",()=>openDetail(p.id));
+    const rl=routeLinks(p); if(rl.length){ const a2=document.createElement("a"); a2.className="btn small ghost"; a2.href=rl[0][1]; a2.target="_blank"; a2.rel="noopener"; a2.textContent="🧭 길찾기 ("+rl[0][0]+")"; a2.style.textDecoration="none"; a.appendChild(a2); }
     if(!S.sample) mk("위치 옮기기","ghost",()=>mapStartPick(p.id));
     at={lat:p.lat,lng:p.lng,ex:p.id};
   }
