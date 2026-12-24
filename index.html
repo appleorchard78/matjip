@@ -117,6 +117,10 @@ h1{font-family:var(--display);font-weight:400;font-size:34px;letter-spacing:.5px
 .mapbox{position:relative;height:min(70vh,640px);min-height:380px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--map-sea)}
 .mapbox.picking{outline:3px solid var(--accent)}
 #gmap{width:100%;height:100%}
+.sug{position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.18);display:grid;max-height:300px;overflow:auto}
+.sug button{text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:9px 12px;font-size:16px}.sug button:last-child{border-bottom:0}
+.sug button:hover,.sug button:focus-visible{background:var(--accent-soft)}.sug small{display:block;color:var(--muted);font-size:14px}
+.me-dot{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px rgba(26,115,232,.25)}
 .mk{display:flex;flex-direction:column;align-items:center;transform:translateY(0)}
 .mk-name{margin-top:2px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 13px/1.25 "Noto Sans KR",sans-serif;color:#16292d;background:#fff;border:1.5px solid #c27a00;border-radius:7px;padding:1px 6px;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .mk-name.wish{border-style:dashed}.mk.sel .mk-name{background:#16292d;color:#fff;border-color:#16292d;font-size:14px}
@@ -137,6 +141,7 @@ h1{font-family:var(--display);font-weight:400;font-size:34px;letter-spacing:.5px
   <div class="mapbar">
     <label><input type="checkbox" id="mShowVisited" checked> 다녀온 곳</label>
     <label><input type="checkbox" id="mShowWish" checked> 가고 싶은 곳</label>
+    <button type="button" class="btn small" id="mMe">내 위치</button>
     <button type="button" class="btn ghost small" id="mFit">내 기록 전체 보기</button>
   </div>
   <form class="mapbar" id="mJumpForm"><input id="mJump" type="search" placeholder="지역·주소로 이동 (예: 부산 해운대, 도쿄 시부야)" aria-label="지역이나 주소로 이동"><button type="submit" class="btn small">이동</button><span class="meta" id="mJumpMsg"></span></form>
@@ -218,7 +223,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 
 <dialog id="placeDlg"><form class="dlg" id="placeForm" method="dialog">
   <h2 id="placeTitle">새 맛집 기록</h2>
-  <div class="field"><label for="fName">가게 이름</label><input id="fName" required maxlength="80" placeholder="예: 금강식당"></div>
+  <div class="field" style="position:relative"><label for="fName">가게 이름</label><input id="fName" required maxlength="80" placeholder="가게 이름을 치면 구글 지도에서 찾아 채워줘요" autocomplete="off"><div class="sug hidden" id="fNameSug" role="listbox"></div><p class="hint" id="fNameMsg" aria-live="polite"></p></div>
   <div class="lab">구분</div>
   <div class="seg" id="fStatus"><button type="button" data-v="visited">다녀왔어요</button><button type="button" data-v="wish">가고 싶어요</button></div>
   <div class="two">
@@ -226,7 +231,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <div class="field"><label for="fArea">지역</label><input id="fArea" maxlength="40" placeholder="예: 세종 나성동"></div>
   </div>
   <div class="field"><label for="fAddr">주소 (선택)</label><input id="fAddr" maxlength="120" placeholder="예: 세종 나성북1로 12"><div id="fAddrLinks"></div></div>
-  <div class="actions" style="justify-content:flex-start;margin-top:-6px"><button type="button" class="btn ghost small" id="fGeo">주소로 위치 찾기</button><span class="hint" id="fGeoMsg" aria-live="polite"></span></div>
+  <div class="actions" style="justify-content:flex-start;margin-top:-6px"><button type="button" class="btn ghost small" id="fGeo">주소로 위치 찾기</button><button type="button" class="btn ghost small" id="fHere">지금 있는 곳으로</button><span class="hint" id="fGeoMsg" aria-live="polite"></span></div>
   <div class="field"><label for="fMap">지도 링크 또는 좌표 (선택)</label><input id="fMap" placeholder="비워 두면 주소로 자동으로 찾아요"><p class="hint" id="fMapHint">비워 두면 저장할 때 주소로 위치를 자동으로 찾아요. 위치정보가 있는 사진을 올려도 채워지고, 저장 후 가게 화면의 ‘지도에서 위치 찍기’로 직접 찍을 수도 있어요.</p></div>
   <div class="field"><label for="fTags">태그 (쉼표로 구분)</label><input id="fTags" maxlength="120" placeholder="예: 혼밥, 주차가능, 회식"></div>
   <div id="wishWrap" class="dlg" style="padding:0">
@@ -235,7 +240,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <div class="field"><label for="fWantMenu">먹어볼 메뉴</label><input id="fWantMenu" maxlength="120" placeholder="예: 시오라멘, 차슈동"></div>
     <div class="field"><label for="fSource">알게 된 경로 (링크나 메모)</label><input id="fSource" maxlength="300" placeholder="예: 유튜브·블로그 링크, 동료 추천"></div>
   </div>
-  <div class="field"><label for="fHours">영업시간·휴무일 (선택)</label><input id="fHours" maxlength="120" placeholder="예: 11:30~21:00, 월요일 휴무, 브레이크 15~17시"></div>
+  <div class="field"><label for="fPhone">전화번호 (선택)</label><input id="fPhone" type="tel" maxlength="30" placeholder="예: 044-123-4567"></div>
+  <div class="field"><label for="fHours">영업시간·휴무일 (선택)</label><input id="fHours" maxlength="400" placeholder="예: 11:30~21:00, 월요일 휴무, 브레이크 15~17시"></div>
   <div id="revisitWrap"><div class="lab">다시 갈래요?</div>
   <div class="seg" id="fRevisit"><button type="button" data-v="yes">또 갈래요</button><button type="button" data-v="maybe">글쎄요</button><button type="button" data-v="no">한 번이면 충분</button></div></div>
   <div id="firstVisit" class="dlg" style="padding:0"></div>
@@ -300,7 +306,7 @@ const SAMPLE = [
 const places = () => S.sample ? SAMPLE : S.data.places;
 
 /* ---------- 계산 ---------- */
-function searchText(p){ return [p.name,p.area,p.addr,p.cat,(p.tags||[]).join(" "),p.wantMenu,p.source,p.hours,...p.visits.map(v=>v.menu+" "+v.note)].filter(Boolean).join(" ").toLowerCase(); }
+function searchText(p){ return [p.name,p.area,p.addr,p.cat,(p.tags||[]).join(" "),p.wantMenu,p.source,p.hours,p.phone,...p.visits.map(v=>v.menu+" "+v.note)].filter(Boolean).join(" ").toLowerCase(); }
 function matchFilter(p){ const q=S.q.trim().toLowerCase(); return (S.cat==="전체"||p.cat===S.cat)&&(!q||searchText(p).includes(q)); }
 function lastVisit(p){ return p.visits.reduce((a,v)=> v.date>a ? v.date : a, ""); }
 function avgRating(p){ const r=p.visits.filter(v=>v.rating); return r.length ? r.reduce((a,v)=>a+v.rating,0)/r.length : 0; }
@@ -463,7 +469,7 @@ function changed(){
   S.data.savedAt=new Date().toISOString();
   try{ localStorage.setItem(LS,JSON.stringify({pending:true,data:S.data})); }catch(e){}
   render();
-  if(!signedIn()||!S.ready){ setSync("err","이 기기에만 임시 저장됨"); return; }
+  if(!signedIn()||!S.ready){ S.saveFailed=true; setSync("err","이 기기에만 임시 저장됨"); if(S.ready) authLost(); return; }
   clearTimeout(S.saveTimer); setSync("busy","저장 대기…");
   S.saveTimer=setTimeout(saveNow,1500);
 }
@@ -479,8 +485,9 @@ async function saveNow(){
     hideBanner();
     pruneOld();
   }catch(e){
-    setSync("err","저장 안 됨");
-    showBanner(esc(errText(e))+" 변경 내용은 이 기기에 임시로 남아 있어요.",[[signedIn()?"다시 저장":"Google로 로그인",()=>{ hideBanner(); signedIn()?saveNow():login(); }]]);
+    if(e&&e.code==="auth"){ S.saveFailed=true; authLost(); }
+    else{ setSync("err","저장 안 됨");
+    showBanner(esc(errText(e))+" 변경 내용은 이 기기에 임시로 남아 있어요.",[[signedIn()?"다시 저장":"Google로 로그인",()=>{ hideBanner(); signedIn()?saveNow():login(); }]]); }
   }finally{
     S.saving=false;
     if(S.pending){ S.pending=false; saveNow(); }
@@ -601,7 +608,7 @@ function openPlaceForm(id){
   $("#placeTitle").textContent=p?"가게 정보 수정":"새 맛집 기록";
   $("#fName").value=p?.name||""; fillCats($("#fCat"),p?.cat); $("#fArea").value=p?.area||""; $("#fAddr").value=p?.addr||"";
   $("#fMap").value=p ? (p.mapUrl || (p.lat!=null?`${p.lat}, ${p.lng}`:"")) : ""; $("#fTags").value=(p?.tags||[]).join(", ");
-  $("#fWantMenu").value=p?.wantMenu||""; $("#fSource").value=p?.source||""; $("#fHours").value=p?.hours||"";
+  $("#fWantMenu").value=p?.wantMenu||""; $("#fPhone").value=p?.phone||""; $("#fNameMsg").textContent=""; hideSug(); $("#fSource").value=p?.source||""; $("#fHours").value=p?.hours||"";
   $("#placeErr").textContent=""; $("#fMapHint").textContent=MAP_HINT; $("#fGeoMsg").textContent=""; addrPreview();
   const stBox=$("#fStatus"), reBox=$("#fRevisit");
   segInit($("#fPrio")); segSet($("#fPrio"),p?.prio||"");
@@ -643,7 +650,8 @@ $("#placeForm").onsubmit=async e=>{
   } else if(!co&&!mapRaw&&prev&&prev.lat!=null){ co={lat:prev.lat,lng:prev.lng}; }
   const base={name,status:$("#fStatus").dataset.value||"visited",cat:$("#fCat").value,area:$("#fArea").value.trim()||geoArea,addr:$("#fAddr").value.trim(),
     mapUrl:safeUrl(mapRaw)||"",lat:co?co.lat:null,lng:co?co.lng:null,tags:$("#fTags").value.split(",").map(s=>s.trim()).filter(Boolean),revisit:$("#fRevisit").dataset.value||"",
-    prio:$("#fPrio").dataset.value||"",wantMenu:$("#fWantMenu").value.trim(),source:$("#fSource").value.trim(),hours:$("#fHours").value.trim()};
+    prio:$("#fPrio").dataset.value||"",wantMenu:$("#fWantMenu").value.trim(),source:$("#fSource").value.trim(),hours:$("#fHours").value.trim(),phone:$("#fPhone").value.trim(),placeId:(prev&&prev.placeId)||""};
+  if(PLC.picked){ base.placeId=PLC.picked.id||base.placeId; if(!base.mapUrl&&PLC.picked.url) base.mapUrl=PLC.picked.url; PLC.picked=null; }
   if(S.sample){ S.sample=false; S.data.places=[]; }
   if(editingId){ Object.assign(S.data.places.find(x=>x.id===editingId),base); }
   else{
@@ -703,6 +711,7 @@ function openDetail(id){
     <div class="row" style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><h2>${esc(p.name)}</h2><span class="tag">${esc(p.cat)}</span></div>
     <div class="meta">${esc([p.area,p.addr].filter(Boolean).join(" · ")||"위치 정보 없음")}${p.lat!=null?` · 좌표 ${p.lat}, ${p.lng}`:""}</div>
     ${(p.tags||[]).length?`<div class="meta">${esc(p.tags.map(t=>"#"+t).join(" "))}</div>`:""}
+    ${p.phone?`<div><span class="lab">전화</span> <a href="tel:${esc(p.phone.replace(/[^\d+]/g,""))}" style="color:var(--accent)">${esc(p.phone)}</a></div>`:""}
     ${p.hours?`<div><span class="lab">영업시간·휴무</span> ${esc(p.hours)}</div>`:""}
     ${p.status==="wish"&&p.prio?`<div><span class="lab">우선순위</span> ${p.prio==="must"?"꼭 가볼 곳":"언젠가"}</div>`:""}
     ${p.wantMenu?`<div><span class="lab">먹어볼 메뉴</span> ${esc(p.wantMenu)}</div>`:""}
@@ -849,7 +858,7 @@ function loadMaps(){
   gmapsP=new Promise((res,rej)=>{
     window.__gmInit=()=>res();
     const s=document.createElement("script");
-    s.src=`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(CFG.apiKey)}&v=weekly&language=ko&region=KR&loading=async&libraries=marker,geocoding&callback=__gmInit`;
+    s.src=`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(CFG.apiKey)}&v=weekly&language=ko&region=KR&loading=async&libraries=marker,geocoding,places&callback=__gmInit`;
     s.async=true; s.onerror=()=>{ gmapsP=null; rej(new Error("maps")); };
     document.head.appendChild(s);
   });
@@ -860,7 +869,7 @@ window.gm_authFailure=()=>{ const el=$("#mapLoading"); el.classList.remove("hidd
 
 /* 주소 ↔ 좌표 (Geocoding) */
 async function geocode(req){
-  await loadMaps();
+  try{ await loadMaps(); }catch(e){ return []; }
   const g=new google.maps.Geocoder();
   try{ const {results}=await g.geocode({...req,language:"ko",region:"KR"}); return results||[]; }
   catch(e){ return []; }
@@ -992,6 +1001,97 @@ function mapStartPick(id){
 }
 function mapEndPick(){ MAP.pick=null; $("#mapBox").classList.remove("picking"); $("#pickBar").classList.add("hidden"); }
 
+/* ---------- 내 위치 ---------- */
+function getPos(){
+  return new Promise((res,rej)=>{
+    if(!navigator.geolocation) return rej({code:"geo",message:"이 브라우저는 위치 기능을 지원하지 않아요."});
+    navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy}),
+      e=>rej({code:"geo",message:e.code===1?"위치 권한이 꺼져 있어요. 아이폰은 설정 → 개인정보 보호 → 위치 서비스 → Safari 웹사이트에서 '앱을 사용하는 동안'으로 바꿔 주세요.":"현재 위치를 못 찾았어요. 잠시 뒤 다시 시도해 주세요."}),
+      {enableHighAccuracy:true,timeout:12000,maximumAge:60000});
+  });
+}
+$("#mMe").onclick=async()=>{
+  const b=$("#mMe"); b.disabled=true; b.textContent="위치 찾는 중…";
+  try{
+    if(!MAP.map) await mapInit();
+    const pos=await getPos(); MAP.myPos=pos;
+    if(MAP.me) MAP.me.map=null;
+    const dot=document.createElement("div"); dot.className="me-dot"; dot.title="내 위치";
+    MAP.me=new google.maps.marker.AdvancedMarkerElement({map:MAP.map,position:pos,content:dot,zIndex:1000});
+    MAP.map.setCenter(pos); if(MAP.map.getZoom()<15) MAP.map.setZoom(15);
+    MAP.sel=null; refreshMarkers(); mapInfo(null,"내 위치 주변",{lat:pos.lat,lng:pos.lng});
+  }catch(e){ mapInfo(e.message||"현재 위치를 못 찾았어요."); }
+  finally{ b.disabled=false; b.textContent="내 위치"; }
+};
+$("#fHere").onclick=async()=>{
+  const msg=$("#fGeoMsg"); msg.textContent="현재 위치 찾는 중…";
+  try{
+    const pos=await getPos();
+    $("#fMap").value=`${pos.lat.toFixed(6)}, ${pos.lng.toFixed(6)}`;
+    const r=(await geocode({location:{lat:pos.lat,lng:pos.lng}}))[0];
+    if(r){ if(!$("#fArea").value.trim()) $("#fArea").value=areaFrom(r); if(!$("#fAddr").value.trim()) $("#fAddr").value=r.formatted_address.replace(/^대한민국\s*/,""); }
+    msg.textContent="지금 있는 곳으로 위치를 넣었어요"+(pos.acc?` (오차 약 ${Math.round(pos.acc)}m)`:"")+".";
+  }catch(e){ msg.textContent=e.message||"현재 위치를 못 찾았어요."; }
+};
+
+/* ---------- 가게 이름으로 구글 지도에서 찾아 채우기 (Places API) ---------- */
+const PLC={timer:null,token:null,seq:0,picked:null,off:false};
+const TYPE_CAT=[[/korean/,"한식"],[/chinese/,"중식"],[/japanese|sushi|ramen/,"일식"],[/barbecue|steak/,"고기·구이"],[/seafood/,"해산물"],
+  [/italian|french|american|pizza|hamburger|mediterranean|spanish|greek|mexican|brunch/,"양식"],[/thai|vietnamese|indian|indonesian|asian/,"아시안"],
+  [/cafe|coffee|bakery|dessert|ice_cream|tea_house|confectionery/,"카페·디저트"],[/bar|pub|wine/,"술집"],[/noodle/,"면"]];
+function hideSug(){ const s=$("#fNameSug"); s.classList.add("hidden"); s.textContent=""; }
+$("#fName").addEventListener("input",()=>{
+  clearTimeout(PLC.timer); const q=$("#fName").value.trim(); PLC.picked=null;
+  if(q.length<2||PLC.off){ hideSug(); return; }
+  PLC.timer=setTimeout(()=>placeSearch(q),350);
+});
+$("#fName").addEventListener("keydown",e=>{ if(e.key==="Escape") hideSug(); });
+document.addEventListener("click",e=>{ if(!e.target.closest("#fNameSug")&&e.target.id!=="fName") hideSug(); });
+async function placeSearch(q){
+  const my=++PLC.seq;
+  try{
+    await loadMaps();
+    if(!PLC.token) PLC.token=new google.maps.places.AutocompleteSessionToken();
+    const c=MAP.myPos||(MAP.map&&MAP.map.getCenter()?{lat:MAP.map.getCenter().lat(),lng:MAP.map.getCenter().lng()}:{lat:36.48,lng:127.26});
+    const {suggestions}=await google.maps.places.AutocompleteSuggestion.fetchAutocompleteSuggestions({input:q,sessionToken:PLC.token,language:"ko",region:"kr",locationBias:{center:c,radius:50000}});
+    if(my!==PLC.seq) return;
+    const list=(suggestions||[]).map(s=>s.placePrediction).filter(Boolean).slice(0,6);
+    const box=$("#fNameSug"); box.textContent="";
+    if(!list.length){ hideSug(); return; }
+    list.forEach(pp=>{ const b=document.createElement("button"); b.type="button"; b.setAttribute("role","option");
+      const main=(pp.mainText&&pp.mainText.text)||String(pp.text||""), sub=(pp.secondaryText&&pp.secondaryText.text)||"";
+      b.textContent=main; const sm=document.createElement("small"); sm.textContent=sub; b.appendChild(sm);
+      b.onclick=()=>pickPlace(pp); box.appendChild(b); });
+    box.classList.remove("hidden");
+  }catch(e){
+    hideSug();
+    const m=String(e&&e.message||"");
+    if(/not\s*activated|PERMISSION|ApiNotActivated|blocked|403|denied/i.test(m)){ PLC.off=true;
+      $("#fNameMsg").textContent="가게 자동 찾기를 쓰려면 Google Cloud에서 ‘Places API (New)’를 켜고 API 키 제한 목록에도 추가해야 해요. 지금은 직접 입력해 주세요."; }
+  }
+}
+async function pickPlace(pp){
+  hideSug(); const msg=$("#fNameMsg"); msg.textContent="가게 정보 불러오는 중…";
+  try{
+    const place=pp.toPlace();
+    await place.fetchFields({fields:["displayName","formattedAddress","location","addressComponents","nationalPhoneNumber","regularOpeningHours","googleMapsURI","primaryType","types"]});
+    PLC.token=null;
+    if(place.displayName) $("#fName").value=place.displayName;
+    if(place.formattedAddress) $("#fAddr").value=place.formattedAddress.replace(/^대한민국\s*/,"");
+    if(place.location) $("#fMap").value=`${place.location.lat().toFixed(6)}, ${place.location.lng().toFixed(6)}`;
+    const comps=(place.addressComponents||[]).map(c=>({long_name:c.longText,short_name:c.shortText,types:c.types}));
+    if(comps.length) $("#fArea").value=areaFrom({address_components:comps});
+    if(place.nationalPhoneNumber) $("#fPhone").value=place.nationalPhoneNumber;
+    const wd=place.regularOpeningHours&&place.regularOpeningHours.weekdayDescriptions;
+    if(wd&&wd.length) $("#fHours").value=wd.join(" / ").slice(0,400);
+    const t=[place.primaryType,...(place.types||[])].filter(Boolean).join(" ");
+    const hit=TYPE_CAT.find(([re])=>re.test(t)); if(hit) $("#fCat").value=hit[1];
+    PLC.picked={id:place.id,url:safeUrl(place.googleMapsURI)};
+    $("#fGeoMsg").textContent=""; addrPreview();
+    msg.textContent="구글 지도에서 주소·위치"+(place.nationalPhoneNumber?"·전화":"")+(wd&&wd.length?"·영업시간":"")+"을 채웠어요. 틀린 곳은 고쳐서 저장하세요.";
+  }catch(e){ msg.textContent="가게 정보를 못 불러왔어요. 직접 입력해 주세요."; }
+}
+
 /* ---------- 시작 ---------- */
 document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{ S.tab=t.dataset.tab; S.cat="전체"; render(); });
 $("#q").oninput=e=>{ S.q=e.target.value; render(); };
@@ -999,10 +1099,12 @@ $("#sort").onchange=e=>{ S.sort=e.target.value; render(); };
 $("#fab").onclick=()=>openPlaceForm();
 
 function needLogin(){
+  if(S.ready){ authLost(); return; }
   setSync("err","로그인 필요");
   showBanner("Google 계정으로 로그인하면 Drive ‘맛집 탐방 기록’ 폴더의 기록을 불러오고 저장합니다.",[["Google로 로그인",login]]);
 }
 async function login(){
+  if(S.ready) return renew();
   hideBanner(); setSync("busy","로그인 중…");
   try{ await requestToken(); }catch(e){ needLogin(); showBanner(esc(errText(e)),[["Google로 로그인",login]]); return; }
   await afterLogin();
@@ -1016,6 +1118,32 @@ function logout(){
   try{ if(t&&window.google&&google.accounts) google.accounts.oauth2.revoke(t,()=>{}); }catch(e){}
   $("#driveInfo").textContent="기록은 Google Drive ‘맛집 탐방 기록’ 폴더에 저장됩니다."; needLogin();
 }
+/* 로그인 유지: 구글 로그인은 1시간마다 끝나므로, 끝나기 5분 전에 알리고 버튼 한 번으로 이어가기 */
+let renewing=false, warned=false;
+function checkToken(){
+  if(!S.ready) return;
+  if(!signedIn()){ authLost(); return; }
+  if(AUTH.exp-Date.now()<5*60000&&!warned){ warned=true;
+    showBanner("로그인이 곧 끝나요(구글 로그인은 1시간마다 갱신). 지금 눌러 두면 끊기지 않고 이어집니다.",[["로그인 연장",renew]]); }
+}
+function authLost(){
+  setSync("err","로그인 만료 · 입력은 이 기기에 임시 저장");
+  showBanner("로그인이 만료됐어요. 버튼을 누르면 하던 작업(저장·사진 불러오기)을 그대로 이어갑니다.",[["다시 로그인",renew]]);
+}
+async function renew(){
+  if(renewing) return; renewing=true; hideBanner();
+  try{
+    await requestToken(); warned=false;
+    if(S.ready){ setSync("ok","로그인 연장됨");
+      if(S.saveFailed){ S.saveFailed=false; saveNow(); }
+      render(); if(MAP.map) refreshMarkers();
+    } else await afterLogin();
+  }catch(e){ authLost(); }
+  finally{ renewing=false; }
+}
+setInterval(checkToken,30000);
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden) checkToken(); });
+
 function boot(){
   let d=null; try{ d=JSON.parse(localStorage.getItem(LS)||"null"); }catch(e){}
   if(d&&d.data&&Array.isArray(d.data.places)&&d.data.places.length){ S.data=d.data; S.sample=false; }
