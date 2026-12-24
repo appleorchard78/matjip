@@ -779,10 +779,11 @@ function routeLinks(p){
   if(has) out.push(["카카오맵",`https://map.kakao.com/link/to/${encodeURIComponent(name||"목적지")},${p.lat},${p.lng}`]);
   if(has&&isMobile) out.push(["네이버 지도 앱",`nmap://route/public?dlat=${p.lat}&dlng=${p.lng}&dname=${encodeURIComponent(name||"목적지")}&appname=appleorchard78.github.io`]);
   if(isApple) out.push(["애플 지도",`https://maps.apple.com/?daddr=${encodeURIComponent(dest)}${name&&has?"&q="+encodeURIComponent(name):""}`]);
-  out.push(["구글 지도",`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`]);
+  const inKR=has?(p.lat>33&&p.lat<39&&p.lng>124&&p.lng<132):true;
+  out.push(["구글 지도",`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}${inKR?"&travelmode=transit":""}`]);
   return out;
 }
-function linkRow(label,list){ if(!list) return ""; return `<div class="links"><span class="meta" style="align-self:center">${esc(label)}</span>${list.map(([t,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join("")}</div>`; }
+function linkRow(label,list){ if(!list) return ""; return `<div class="links"><span class="meta" style="align-self:center">${esc(label)}</span>${list.map(([t,u])=>/^https:\/\/(www\.google|map\.kakao|map\.naver|drive\.google)/.test(u)||!isMobile&&/^https:/.test(u)?`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`:`<a href="${esc(u)}">${esc(t)}</a>`).join("")}</div>`; }
 function openDetail(id){
   const p=places().find(x=>x.id===id); if(!p) return;
   const L=mapLinks(p.name,p.area,p.addr,p.lat,p.lng);
