@@ -259,7 +259,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 </form></dialog>
 
 <template id="visitTpl">
-  <div class="rcpt"><label class="btn small" style="cursor:pointer">🧾 영수증으로 채우기<input type="file" name="receipt" accept="image/*" hidden></label><span class="hint" data-rmsg aria-live="polite">영수증 사진을 고르면 날짜·메뉴·금액(새 가게면 이름·주소·전화까지)을 채워요.</span></div>
+  <div class="rcpt"><label class="btn small" style="cursor:pointer">🧾 영수증으로 채우기<input type="file" name="receipt" accept="image/*" hidden></label><span class="hint" data-rmsg aria-live="polite">영수증 사진으로 날짜·메뉴·금액을 채워요. 키가 없으면 영수증을 Claude 채팅에 보내도 돼요.</span></div>
   <div class="two">
     <div class="field"><label>방문 날짜</label><input type="date" name="date" required></div>
     <div class="field"><label>쓴 돈 (원, 선택)</label><input type="number" name="price" min="0" step="100" inputmode="numeric"></div>
@@ -295,7 +295,7 @@ const CFG = {
 const ROOT_NAME = "맛집 탐방 기록", PHOTO_NAME = "사진", PREFIX = "맛집기록_", KEEP = 10;
 const CATS = ["한식","중식","일식","양식","아시안","분식","고기·구이","해산물","국밥·탕","면","카페·디저트","술집","기타"];
 const LS = "matjip-draft-v1";
-const S = { folderId:null, photoFolderId:null, data:{places:[]}, sample:true,
+const S = { baseName:null, deleted:new Set(), folderId:null, photoFolderId:null, data:{places:[]}, sample:true,
   tab:"visited", q:"", cat:"전체", sort:"recent", saveTimer:null, saving:false, pending:false, photoCache:{}, ready:false };
 
 const $ = s => document.querySelector(s);
@@ -469,7 +469,7 @@ async function loadFromDrive(){
     let txt; try{ txt=await (await downloadBlob(f.id)).text(); data=JSON.parse(txt); }catch(e){ if(e&&e.code) throw e; throw {code:"parse",message:"기록 파일을 읽지 못했어요."}; }
     if(!Array.isArray(data.places)) data.places=[];
   }
-  S.data=data; S.sample=!data.places.length; S.ready=true;
+  S.data=data; S.sample=!data.places.length; S.ready=true; S.baseName=f?f.name:null; S.deleted=new Set();
   setSync("ok", f ? "Drive 불러옴 · "+fmtTime(f.modifiedTime) : "Drive 연결됨 · 첫 기록을 남겨보세요");
   checkDraft();
   render();
@@ -483,15 +483,18 @@ function changed(){
   render();
   if(!signedIn()||!S.ready){ S.saveFailed=true; setSync("err","이 기기에만 임시 저장됨"); if(S.ready) authLost(); return; }
   clearTimeout(S.saveTimer); setSync("busy","저장 대기…");
-  S.saveTimer=setTimeout(saveNow,1500);
+  S.saveTimer=setTimeout(()=>{ S.saveTimer=null; saveNow(); },1500);
 }
 async function saveNow(){
   if(S.saving){ S.pending=true; return; }
   S.saving=true; setSync("busy","Drive에 저장 중…");
   try{
     await ensureFolders();
+    await mergeNewer();
+    const name=PREFIX+stamp()+".json";
     const body=JSON.stringify({app:"맛집 탐방 기록",version:1,...S.data},null,1);
-    await createFile({name:PREFIX+stamp()+".json",parents:[S.folderId],mimeType:"application/json"},new Blob([body],{type:"application/json"}));
+    await createFile({name,parents:[S.folderId],mimeType:"application/json"},new Blob([body],{type:"application/json"}));
+    S.baseName=name; S.deleted=new Set();
     try{ localStorage.setItem(LS,JSON.stringify({pending:false,data:S.data})); }catch(e){}
     setSync("ok","Drive 저장됨 · "+fmtTime(new Date().toISOString()));
     hideBanner();
@@ -505,6 +508,41 @@ async function saveNow(){
     if(S.pending){ S.pending=false; saveNow(); }
   }
 }
+/* 다른 곳(Claude 채팅, 다른 기기)에서 Drive에 더 새 기록을 남겼으면 내 변경과 합치기 */
+async function latestFile(){ return (await listFiles(`'${qs(S.folderId)}' in parents and name contains '${PREFIX}' and mimeType = 'application/json'`,{orderBy:"modifiedTime desc",one:true,pageSize:1}))[0]; }
+function mergePlaces(local,remote){
+  const del=S.deleted, out=local.slice(), byId=new Map(local.map(p=>[p.id,p]));
+  for(const r of remote||[]){
+    if(!r||!r.id||del.has(r.id)) continue;
+    const l=byId.get(r.id);
+    if(!l){ out.push(r); continue; }
+    const have=new Set((l.visits||[]).map(v=>v.id));
+    for(const rv of r.visits||[]) if(rv&&!have.has(rv.id)&&!del.has(rv.id)) l.visits.push(rv);
+    for(const k of Object.keys(r)) if(k!=="visits"&&(l[k]===undefined||l[k]===null||l[k]==="")) l[k]=r[k];
+  }
+  return out;
+}
+async function mergeNewer(){
+  const f=await latestFile();
+  if(!f||f.name===S.baseName) return false;
+  let remote; try{ remote=JSON.parse(await (await downloadBlob(f.id)).text()); }catch(e){ if(e&&e.code==="auth") throw e; return false; }
+  const before=S.sample?0:S.data.places.length;
+  S.data.places=mergePlaces(S.sample?[]:S.data.places,remote.places||[]);
+  S.sample=!S.data.places.length; S.baseName=f.name;
+  render(); if(typeof MAP!=="undefined"&&MAP.map) refreshMarkers();
+  return S.data.places.length!==before||true;
+}
+/* 앱으로 돌아올 때 새 기록이 있으면 조용히 불러오기 (저장 대기 중인 변경이 없을 때만) */
+let checkingNewer=false;
+async function refreshIfNewer(){
+  if(checkingNewer||!S.ready||!signedIn()||S.saving||S.saveTimer||S.saveFailed) return;
+  checkingNewer=true;
+  try{ if(await mergeNewer()){ try{ localStorage.setItem(LS,JSON.stringify({pending:false,data:S.data})); }catch(e){} setSync("ok","새 기록을 불러왔어요 · "+fmtTime(new Date().toISOString())); } }
+  catch(e){} finally{ checkingNewer=false; }
+}
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden) refreshIfNewer(); });
+window.addEventListener("focus",refreshIfNewer);
+
 /* 오래된 저장 파일 정리: 최근 KEEP개만 남기고 휴지통으로 (30일간 복구 가능) */
 let pruning=false;
 async function pruneOld(){
@@ -597,7 +635,7 @@ function mountVisit(host,v,onExif,onReceipt){
   const rmsg=host.querySelector("[data-rmsg]");
   f("receipt").onchange=async e=>{
     const file=e.target.files[0]; e.target.value=""; if(!file) return;
-    if(!geminiKey()){ openKeyDlg(); rmsg.textContent="먼저 영수증 읽기 키를 넣어 주세요."; return; }
+    if(!geminiKey()){ rmsg.textContent="앱에서 바로 읽으려면 ‘영수증 읽기 설정’에 Gemini 키가 필요해요. 키 없이 쓰려면 영수증 사진을 Claude 채팅에 보내 ‘맛집 기록에 추가해줘’라고 하세요. 앱을 다시 열면 기록이 들어와 있어요."; return; }
     rmsg.textContent="영수증 읽는 중… (몇 초 걸려요)";
     try{
       const r=await readReceipt(file);
@@ -775,7 +813,7 @@ function openDetail(id){
       const ed=document.createElement("button"); ed.className="btn ghost small"; ed.type="button"; ed.textContent="이 방문 수정";
       ed.onclick=()=>{ $("#detailDlg").close(); openVisitForm(p.id,v.id); };
       const dl=document.createElement("button"); dl.className="btn danger small"; dl.type="button"; dl.textContent="이 방문 삭제";
-      dl.onclick=async()=>{ if(await askConfirm("방문 기록 삭제",`${v.date} 방문 기록을 지울까요? Drive에 올린 사진 파일은 남아 있어요.`)){ p.visits=p.visits.filter(x=>x.id!==v.id); changed(); openDetail(p.id);} };
+      dl.onclick=async()=>{ if(await askConfirm("방문 기록 삭제",`${v.date} 방문 기록을 지울까요? Drive에 올린 사진 파일은 남아 있어요.`)){ S.deleted.add(v.id); p.visits=p.visits.filter(x=>x.id!==v.id); changed(); openDetail(p.id);} };
       a.append(ed,dl); d.appendChild(a);
     }
     vbox.appendChild(d);
@@ -784,7 +822,7 @@ function openDetail(id){
   const mk=(t,cls,fn)=>{ const b=document.createElement("button"); b.type="button"; b.className="btn "+cls; b.textContent=t; b.onclick=fn; act.appendChild(b); };
   if(S.sample){ const h=document.createElement("p"); h.className="hint"; h.textContent="예시 기록이에요. ‘＋ 기록 추가’로 첫 기록을 남기면 예시는 사라집니다."; act.before(h); }
   else{
-    mk("가게 삭제","danger",async()=>{ if(await askConfirm("가게 삭제",`‘${p.name}’과 방문 기록 ${p.visits.length}건을 모두 지울까요? 이전 판 기록 파일은 Drive에 남아 있어요.`)){ S.data.places=S.data.places.filter(x=>x.id!==p.id); $("#detailDlg").close(); changed(); } });
+    mk("가게 삭제","danger",async()=>{ if(await askConfirm("가게 삭제",`‘${p.name}’과 방문 기록 ${p.visits.length}건을 모두 지울까요? 이전 판 기록 파일은 Drive에 남아 있어요.`)){ S.deleted.add(p.id); S.data.places=S.data.places.filter(x=>x.id!==p.id); $("#detailDlg").close(); changed(); } });
     mk("정보 수정","ghost",()=>{ $("#detailDlg").close(); openPlaceForm(p.id); });
     mk(p.lat!=null?"지도에서 위치 옮기기":"지도에서 위치 찍기","ghost",()=>{ $("#detailDlg").close(); mapStartPick(p.id); });
     mk(p.status==="wish"?"다녀왔어요 · 기록":"방문 추가","",()=>{ $("#detailDlg").close(); openVisitForm(p.id); });
