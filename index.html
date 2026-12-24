@@ -1005,6 +1005,7 @@ async function mapInit(){
   MAP.map=new google.maps.Map($("#gmap"),{mapId:CFG.mapId,center:{lat:36.48,lng:127.26},zoom:12,gestureHandling:"greedy",clickableIcons:false,
     mapTypeControl:false,streetViewControl:false,fullscreenControl:true,colorScheme:matchMedia("(prefers-color-scheme: dark)").matches?"DARK":"LIGHT"});
   MAP.map.addListener("click",e=>mapClick(e.latLng));
+  MAP.map.addListener("dragstart",()=>{ MAP.userMoved=true; });
   MAP.map.addListener("zoom_changed",labelZoom); labelZoom();
   el.classList.add("hidden");
   refreshMarkers(); fitMine(); mapInfo();
@@ -1127,6 +1128,7 @@ async function showMe(quiet){
     if(MAP.me) MAP.me.map=null;
     const dot=document.createElement("div"); dot.className="me-dot"; dot.title="내 위치";
     MAP.me=new google.maps.marker.AdvancedMarkerElement({map:MAP.map,position:pos,content:dot,zIndex:1000});
+    if(quiet&&(MAP.sel||MAP.pick||MAP.userMoved)) return; /* 가게 보기·위치 찍기 중이거나 직접 움직였으면 화면은 그대로 */
     MAP.map.setCenter(pos); if(MAP.map.getZoom()<15) MAP.map.setZoom(15);
     MAP.sel=null; refreshMarkers(); mapInfo(null,"내 위치 주변",{lat:pos.lat,lng:pos.lng});
   }catch(e){ if(!quiet) mapInfo(e.message||"현재 위치를 못 찾았어요."); }
