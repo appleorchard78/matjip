@@ -117,6 +117,10 @@ h1{font-family:var(--display);font-weight:400;font-size:34px;letter-spacing:.5px
 .mapbox{position:relative;height:min(70vh,640px);min-height:380px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--map-sea)}
 .mapbox.picking{outline:3px solid var(--accent)}
 #gmap{width:100%;height:100%}
+.mk{display:flex;flex-direction:column;align-items:center;transform:translateY(0)}
+.mk-name{margin-top:2px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 13px/1.25 "Noto Sans KR",sans-serif;color:#16292d;background:#fff;border:1.5px solid #c27a00;border-radius:7px;padding:1px 6px;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.mk-name.wish{border-style:dashed}.mk.sel .mk-name{background:#16292d;color:#fff;border-color:#16292d;font-size:14px}
+#gmap.far .mk-name{display:none}#gmap.far .mk.sel .mk-name{display:block}
 .mapbar input[type=search]{flex:1 1 220px;min-width:0;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 12px}
 .zoom{position:absolute;right:10px;top:10px;display:grid;gap:6px}
 .zoom button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:24px;font-weight:700;line-height:1}
@@ -143,7 +147,7 @@ h1{font-family:var(--display);font-weight:400;font-size:34px;letter-spacing:.5px
   </div>
   <div class="mapinfo" id="mapInfo"></div>
   <div class="legend"><span><i style="background:#c27a00"></i>또 갈래요·다녀온 곳</span><span><i style="background:#7a8789"></i>한 번이면 충분</span><span><i style="background:#fff;border-color:#c27a00"></i>가고 싶은 곳</span></div>
-  <p class="credit">핀을 한 번 누르면 요약, 두 번 빠르게 누르면 방문 정보가 열립니다. 빈 곳을 누르면 그 근처 가고 싶은 곳을 보여줍니다.</p>
+  <p class="credit">핀을 누르면 가게 정보가 열립니다. 상호명은 시·군 단위보다 확대하면 보입니다. 빈 곳을 누르면 그 근처 가고 싶은 곳을 보여줍니다.</p>
 </section>
 
 <style>
@@ -889,17 +893,16 @@ function refreshMarkers(){
   if(!MAP.map) return;
   MAP.markers.forEach(m=>{ m.map=null; }); MAP.markers.clear();
   mapPlaces().forEach(p=>{
-    const m=new google.maps.marker.AdvancedMarkerElement({map:MAP.map,position:ll(p),title:p.name,content:pinFor(p,p.id===MAP.sel).element,gmpClickable:true,zIndex:p.id===MAP.sel?999:1});
+    const wrap=document.createElement("div"); wrap.className="mk"+(p.id===MAP.sel?" sel":"");
+    wrap.appendChild(pinFor(p,p.id===MAP.sel).element);
+    const lb=document.createElement("span"); lb.className="mk-name"+(p.status==="wish"?" wish":""); lb.textContent=p.name.replace(/^예시\) /,""); wrap.appendChild(lb);
+    const m=new google.maps.marker.AdvancedMarkerElement({map:MAP.map,position:ll(p),title:p.name,content:wrap,gmpClickable:true,zIndex:p.id===MAP.sel?999:1});
     m.addEventListener("gmp-click",()=>markerTap(p.id));
     MAP.markers.set(p.id,m);
   });
 }
-function markerTap(id){
-  const now=performance.now(), last=MAP.lastTap, dbl=last&&last.id===id&&now-last.t<450;
-  MAP.lastTap=dbl?null:{id,t:now};
-  MAP.sel=id; refreshMarkers(); mapInfo();
-  if(dbl) openDetail(id);
-}
+function markerTap(id){ MAP.sel=id; refreshMarkers(); mapInfo(); openDetail(id); }
+function labelZoom(){ if(MAP.map) $("#gmap").classList.toggle("far",MAP.map.getZoom()<11); }
 function fitMine(){
   if(!MAP.map) return;
   const ps=mapPlaces();
@@ -913,6 +916,7 @@ async function mapInit(){
   MAP.map=new google.maps.Map($("#gmap"),{mapId:CFG.mapId,center:{lat:36.48,lng:127.26},zoom:12,gestureHandling:"greedy",clickableIcons:false,
     mapTypeControl:false,streetViewControl:false,fullscreenControl:true,colorScheme:matchMedia("(prefers-color-scheme: dark)").matches?"DARK":"LIGHT"});
   MAP.map.addListener("click",e=>mapClick(e.latLng));
+  MAP.map.addListener("zoom_changed",labelZoom); labelZoom();
   el.classList.add("hidden");
   refreshMarkers(); fitMine(); mapInfo();
 }
