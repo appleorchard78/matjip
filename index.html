@@ -558,9 +558,15 @@ function checkDraft(){
   let d=null; try{ d=JSON.parse(localStorage.getItem(LS)||"null"); }catch(e){}
   if(!d||!d.pending||!d.data||!Array.isArray(d.data.places)) return;
   if((d.data.savedAt||"")<=(S.data.savedAt||"")) return;
-  showBanner("이 기기에 Drive로 올라가지 않은 변경이 있어요 ("+esc(fmtTime(d.data.savedAt))+").",[
-    ["Drive에 올리기",()=>{ S.data=d.data; S.sample=!S.data.places.length; hideBanner(); render(); saveNow(); }],
-    ["버리기",()=>{ try{localStorage.removeItem(LS);}catch(e){} hideBanner(); }]]);
+  /* 이 기기에만 있는 변경은 Drive 기록을 '덮어쓰지' 않고 '합친다' (Drive에만 있는 가게·방문은 그대로 남김) */
+  const before=S.data.places.length;
+  S.deleted=new Set();
+  S.data.places=mergePlaces(d.data.places.map(x=>JSON.parse(JSON.stringify(x))),S.data.places);
+  S.sample=!S.data.places.length;
+  const added=S.data.places.length-before;
+  render(); saveNow();
+  showBanner("로그인 전에 이 기기에서 입력한 내용을 Drive 기록과 합쳤어요"+(added>0?` (가게 ${added}곳 추가)`:"")+". 기존 기록은 그대로 남아 있습니다.");
+  setTimeout(hideBanner,8000);
 }
 
 /* ---------- 사진 ---------- */
